@@ -9,147 +9,130 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 const db = new Database(path.join(__dirname, 'database.db'));
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
 
 db.exec(`
-    CREATE TABLE IF NOT EXISTS photos (
+    CREATE TABLE IF NOT EXISTS projects (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        album_id INTEGER NOT NULL,
-        filename TEXT NOT NULL,
-        caption TEXT,
-        sort_order INTEGER NOT NULL
+        name TEXT NOT NULL,
+        budget REAL NOT NULL CHECK(budget >= 0)
+    );
+
+    CREATE TABLE IF NOT EXISTS project_expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL,
+        amount REAL NOT NULL CHECK(amount >= 0),
+        description TEXT,
+        date TEXT NOT NULL,
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
     )
 `);
 
-const quotes = [
-    { text: 'Дизайн — это не то, как выглядит и ощущается. Дизайн — это то, как работает.', author: 'Стив Джобс', lang: 'ru' },
-    { text: 'Хороший дизайн очевиден. Великий дизайн прозрачен.', author: 'Джо Калано', lang: 'ru' },
-    { text: 'Простота — высшая форма изощрённости.', author: 'Леонардо да Винчи', lang: 'ru' },
-    { text: 'Дизайн — это мысленный план компоновки элементов для достижения цели.', author: 'Пол Рэнд', lang: 'ru' },
-    { text: 'Дизайн — это не украшение, это способ мышления.', author: 'Ялпута Семён', lang: 'ru' },
-    { text: 'Design is not just what it looks like and feels like. Design is how it works.', author: 'Steve Jobs', lang: 'en' },
-    { text: 'Good design is obvious. Great design is transparent.', author: 'Joe Sparano', lang: 'en' },
-    { text: 'Simplicity is the ultimate sophistication.', author: 'Leonardo da Vinci', lang: 'en' },
-    { text: 'Design is thinking made visual.', author: 'Saul Bass', lang: 'en' }
-];
+// ===== ПРОЕКТЫ =====
 
-const insertPhoto = db.prepare(`
-    INSERT INTO photos (album_id, filename, caption, sort_order)
-    VALUES (?, ?, ?, ?)
-`);
-
-const getAllPhotos = db.prepare(`
-    SELECT * FROM photos ORDER BY sort_order ASC
-`);
-
-const getPhotosByAlbum = db.prepare(`
-    SELECT * FROM photos WHERE album_id = ? ORDER BY sort_order ASC
-`);
-
-const getPhotoById = db.prepare(`
-    SELECT * FROM photos WHERE id = ?
-`);
-
-const updatePhoto = db.prepare(`
-    UPDATE photos SET sort_order = ? WHERE id = ?
-`);
-
-const deletePhoto = db.prepare(`
-    DELETE FROM photos WHERE id = ?
-`);
-
-const reorderPhotos = db.prepare(`
-    UPDATE photos SET sort_order = ? WHERE id = ?
-`);
-
-app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+app.get('/api/projects', (req, res) => {
+    const projects = db.prepare(`
+        SELECT p.id, p.name, p.budget,
+               COALESCE(SUM(e.amount), 0) as spent,
+               p.budget - COALESCE(SUM(e.amount), 0) as remaining
+        FROM projects p
+        LEFT JOIN project_expenses e ON p.id = e.project_id
+        GROUP BY p.id
+        ORDER BY p.id
+    `).all();
+    res.json(projects);
 });
 
-app.get('/about', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'about.html'));
+app.post('/api/projects', (req, res) => {
+    const { name, budget } = req.body;
+    if (!name || budget === undefined || budget < 0) {
+        return res.status(400).json({ error: 'Некорректные данные проекта' });
+    }
+    const result = db.prepare('INSERT INTO projects (name, budget) VALUES (?, ?)').run(name, budget);
+    res.status(201).json({ id: result.lastInsertRowid, name, budget });
 });
 
-app.get('/api/status', (req, res) => {
+app.put('/api/projects/:id', (req, res) => {
+    const id = parseInt(req.params.id);
+    const { name, budget } = req.body;
+    if (budget < 0) {
+        return res.status(400).json({ error: 'Бюджет не может быть отрицательным' });
+    }
+    const result = db.prepare('UPDATE projects SET name = ?, budget = ? WHERE id = ?').run(name, budget, id);
+    if (result.changes === 0) return res.status(404).json({ error: 'Проект не найден' });
+    res.json({ id, name, budget });
+});
+
+app.delete('/api/projects/:id', (req, res) => {
+    const id = parseInt(req.params.id);
+    const result = db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+    if (result.changes === 0) return res.status(404).json({ error: 'Проект не найден' });
+    res.json({ message: 'Проект удалён' });
+});
+
+// ===== РАСХОДЫ =====
+
+app.get('/api/projects/:id/expenses', (req, res) => {
+    const id = parseInt(req.params.id);
+    const expenses = db.prepare(`
+        SELECT * FROM project_expenses WHERE project_id = ? ORDER BY date DESC
+    `).all(id);
+    res.json(expenses);
+});
+
+app.post('/api/projects/:id/expenses', (req, res) => {
+    const projectId = parseInt(req.params.id);
+    const { amount, description, date } = req.body;
+
+    if (!amount || amount <= 0 || !date) {
+        return res.status(400).json({ error: 'Некорректные данные расхода' });
+    }
+
+    const project = db.prepare('SELECT budget FROM projects WHERE id = ?').get(projectId);
+    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+
+    const spent = db.prepare('SELECT COALESCE(SUM(amount), 0) as total FROM project_expenses WHERE project_id = ?').get(projectId).total;
+    if (spent + amount > project.budget) {
+        return res.status(400).json({ error: `Превышение бюджета. Доступно: ${project.budget - spent}` });
+    }
+
+    const result = db.prepare('INSERT INTO project_expenses (project_id, amount, description, date) VALUES (?, ?, ?, ?)').run(projectId, amount, description, date);
+    res.status(201).json({ id: result.lastInsertRowid, project_id: projectId, amount, description, date });
+});
+
+app.delete('/api/expenses/:id', (req, res) => {
+    const id = parseInt(req.params.id);
+    const result = db.prepare('DELETE FROM project_expenses WHERE id = ?').run(id);
+    if (result.changes === 0) return res.status(404).json({ error: 'Расход не найден' });
+    res.json({ message: 'Расход удалён' });
+});
+
+// ===== СВОДНЫЙ ОТЧЁТ =====
+
+app.get('/api/report', (req, res) => {
+    const projects = db.prepare(`
+        SELECT p.name, p.budget,
+               COALESCE(SUM(e.amount), 0) as spent,
+               p.budget - COALESCE(SUM(e.amount), 0) as remaining,
+               COUNT(e.id) as expenses_count
+        FROM projects p
+        LEFT JOIN project_expenses e ON p.id = e.project_id
+        GROUP BY p.id
+    `).all();
+
+    const totalBudget = projects.reduce((s, p) => s + p.budget, 0);
+    const totalSpent = projects.reduce((s, p) => s + p.spent, 0);
+
     res.json({
-        status: 'ok',
-        uptime: Math.round(process.uptime())
-    });
-});
-
-app.get('/api/quote', (req, res) => {
-    const lang = req.query.lang;
-    let pool = quotes;
-    if (lang) {
-        pool = quotes.filter((q) => q.lang === String(lang).toLowerCase());
-    }
-    if (pool.length === 0) {
-        return res.status(500).json({ error: 'No quotes available' });
-    }
-    const random = pool[Math.floor(Math.random() * pool.length)];
-    res.json(random);
-});
-
-app.get('/api/photos', (req, res) => {
-    const albumId = req.query.album_id;
-    let photos;
-    if (albumId) {
-        photos = getPhotosByAlbum.all(parseInt(albumId));
-    } else {
-        photos = getAllPhotos.all();
-    }
-    res.json(photos);
-});
-
-app.post('/api/photos', (req, res) => {
-    const { album_id, filename, caption, sort_order } = req.body;
-    if (!album_id || !filename || sort_order === undefined) {
-        return res.status(400).json({ error: 'Missing required fields' });
-    }
-    if (sort_order < 0) {
-        return res.status(400).json({ error: 'sort_order cannot be negative' });
-    }
-    const result = insertPhoto.run(album_id, filename, caption, sort_order);
-    res.status(201).json({ id: result.lastInsertRowid, album_id, filename, caption, sort_order });
-});
-
-app.put('/api/photos/:id', (req, res) => {
-    const id = parseInt(req.params.id);
-    const { sort_order } = req.body;
-    if (sort_order === undefined) {
-        return res.status(400).json({ error: 'sort_order is required' });
-    }
-    if (sort_order < 0) {
-        return res.status(400).json({ error: 'sort_order cannot be negative' });
-    }
-    const photo = getPhotoById.get(id);
-    if (!photo) {
-        return res.status(404).json({ error: 'Photo not found' });
-    }
-    updatePhoto.run(sort_order, id);
-    res.json({ id, album_id: photo.album_id, filename: photo.filename, caption: photo.caption, sort_order });
-});
-
-app.delete('/api/photos/:id', (req, res) => {
-    const id = parseInt(req.params.id);
-    const photo = getPhotoById.get(id);
-    if (!photo) {
-        return res.status(404).json({ error: 'Photo not found' });
-    }
-    const albumId = photo.album_id;
-    const deletedOrder = photo.sort_order;
-    const transaction = db.transaction(() => {
-        deletePhoto.run(id);
-        const remaining = getPhotosByAlbum.all(albumId);
-        let newOrder = 1;
-        for (const p of remaining) {
-            if (p.sort_order > deletedOrder) {
-                reorderPhotos.run(newOrder, p.id);
-            }
-            newOrder++;
+        projects,
+        summary: {
+            totalBudget,
+            totalSpent,
+            totalRemaining: totalBudget - totalSpent,
+            projectsCount: projects.length
         }
     });
-    transaction();
-    res.json({ message: 'Photo deleted and order updated' });
 });
 
 app.listen(PORT, () => {

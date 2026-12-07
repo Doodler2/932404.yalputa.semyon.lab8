@@ -1,185 +1,119 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#333333">
-    <meta name="description" content="Личная страница дизайнера и визуализатора">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Дизайнер и визуализатор</title>
-    <link rel="stylesheet" href="lab_7.css">
-    <style>
-        ul {
-            list-style-type: square;
-            padding-left: 25px;
-        }
-    </style>
+    <title>Трекер расходов на проекты</title>
+    <link rel="stylesheet" href="lab_8.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-
     <header>
-        <h1>Ялпута Семён</h1>
-        <p>Дизайнер и визуализатор</p>
-        <img src="photos/photo_web.jpg" alt="Портрет дизайнера" width="200" height="200">
+        <h1>Трекер расходов на проекты</h1>
+        <p>Управление бюджетом команды</p>
     </header>
 
-    <nav class="main-nav">
-        <ul>
-            <li><a href="#styles">Стили</a></li>
-            <li><a href="#palettes">Палитры</a></li>
-            <li><a href="#about">Обо мне</a></li>
-            <li><a href="#contact">Контакты</a></li>
-        </ul>
-    </nav>
+    <main class="container">
+        <section class="summary-section">
+            <h2>Сводный отчёт</h2>
+            <div class="summary-cards" id="summaryCards"></div>
+        </section>
 
-    <div class="container">
-        <main>
+        <section class="projects-section">
+            <div class="section-header">
+                <h2>Проекты</h2>
+                <button id="addProjectBtn" class="btn btn-primary">+ Новый проект</button>
+            </div>
+            <div class="table-wrapper">
+                <table id="projectsTable">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Название</th>
+                            <th>Бюджет</th>
+                            <th>Потрачено</th>
+                            <th>Остаток</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody id="projectsBody"></tbody>
+                </table>
+            </div>
+        </section>
 
-            <section id="styles" class="styles-section">
-                <h2>Стили в дизайне</h2>
-                <div class="styles-flex">
+        <section class="chart-section">
+            <h2>Диаграмма расходов</h2>
+            <div class="chart-container">
+                <canvas id="expensesChart"></canvas>
+            </div>
+        </section>
+    </main>
 
-                    <article class="style-card">
-                        <div class="style-preview" style="background: linear-gradient(135deg, #2c2c2c, #f5f5f5);"></div>
-                        <h3>Минимализм</h3>
-                        <p>Чистые линии, много воздуха, ничего лишнего. Акцент на функциональность и простоту форм.</p>
-                    </article>
-
-                    <article class="style-card">
-                        <div class="style-preview" style="background: linear-gradient(135deg, #ff6b6b, #feca57, #48dbfb);"></div>
-                        <h3>Поп-арт</h3>
-                        <p>Яркие кислотные цвета, контрастные сочетания, отсылки к массовой культуре и комиксам.</p>
-                    </article>
-
-                    <article class="style-card">
-                        <div class="style-preview" style="background: linear-gradient(135deg, #8b7355, #d4a574, #3e2723);"></div>
-                        <h3>Ретро</h3>
-                        <p>Тёплые приглушённые тона, винтажная типографика, ностальгия по эстетике прошлых десятилетий.</p>
-                    </article>
-
-                    <article class="style-card">
-                        <div class="style-preview" style="background: linear-gradient(135deg, #1a1a1a, #ff0000, #ffffff);"></div>
-                        <h3>Брутализм</h3>
-                        <p>Грубые формы, резкие контрасты, намеренная «неаккуратность» и вызов традиционным нормам.</p>
-                    </article>
-
+    <!-- Модальное окно проекта -->
+    <div id="projectModal" class="modal" role="dialog" aria-modal="true">
+        <div class="modal-content">
+            <h3 id="projectModalTitle">Новый проект</h3>
+            <form id="projectForm">
+                <label for="projectName">Название</label>
+                <input type="text" id="projectName" required>
+                <label for="projectBudget">Бюджет (₽)</label>
+                <input type="number" id="projectBudget" min="0" step="0.01" required>
+                <div class="modal-actions">
+                    <button type="submit" class="btn btn-primary">Сохранить</button>
+                    <button type="button" class="btn btn-secondary" data-close>Отмена</button>
                 </div>
-            </section>
+            </form>
+        </div>
+    </div>
 
-            <section id="quote" class="section">
-                <h2>Цитата дня для дизайнера</h2>
-                <div class="quote-box">
-                    <p id="quoteText" class="quote-text">Загрузка...</p>
-                    <p id="quoteAuthor" class="quote-author"></p>
+    <!-- Модальное окно расхода -->
+    <div id="expenseModal" class="modal" role="dialog" aria-modal="true">
+        <div class="modal-content">
+            <h3>Добавить расход</h3>
+            <p id="expenseProjectName" class="modal-subtitle"></p>
+            <form id="expenseForm">
+                <label for="expenseAmount">Сумма (₽)</label>
+                <input type="number" id="expenseAmount" min="0.01" step="0.01" required>
+                <label for="expenseDescription">Описание</label>
+                <input type="text" id="expenseDescription">
+                <label for="expenseDate">Дата</label>
+                <input type="date" id="expenseDate" required>
+                <div class="modal-actions">
+                    <button type="submit" class="btn btn-primary">Добавить</button>
+                    <button type="button" class="btn btn-secondary" data-close>Отмена</button>
                 </div>
-                <div class="quote-controls">
-                    <label for="quoteLang">Язык:</label>
-                    <select id="quoteLang">
-                        <option value="">Все</option>
-                        <option value="ru">Русские</option>
-                        <option value="en">Английские</option>
-                    </select>
-                    <button id="quoteBtn" type="button">Другая цитата</button>
-                </div>
-            </section>
+            </form>
+        </div>
+    </div>
 
-            <section id="palettes" class="palettes-section">
-                <h2>Палитры недели</h2>
-                <div class="palettes-grid">
-
-                    <article class="palette-card">
-                        <h3>Закат</h3>
-                        <div class="palette-colors">
-                            <div class="color-block" style="background-color: var(--sunset-1);">#FF6B6B</div>
-                            <div class="color-block" style="background-color: var(--sunset-2);">#FFA07A</div>
-                            <div class="color-block" style="background-color: var(--sunset-3);">#FFD700</div>
-                            <div class="color-block" style="background-color: var(--sunset-4);">#FF4500</div>
-                        </div>
-                    </article>
-
-                    <article class="palette-card">
-                        <h3>Океан</h3>
-                        <div class="palette-colors">
-                            <div class="color-block" style="background-color: var(--ocean-1);">#006994</div>
-                            <div class="color-block" style="background-color: var(--ocean-2);">#48D1CC</div>
-                            <div class="color-block" style="background-color: var(--ocean-3);">#87CEEB</div>
-                            <div class="color-block" style="background-color: var(--ocean-4);">#1E90FF</div>
-                        </div>
-                    </article>
-
-                    <article class="palette-card">
-                        <h3>Лес</h3>
-                        <div class="palette-colors">
-                            <div class="color-block" style="background-color: var(--forest-1);">#228B22</div>
-                            <div class="color-block" style="background-color: var(--forest-2);">#8FBC8F</div>
-                            <div class="color-block" style="background-color: var(--forest-3);">#556B2F</div>
-                            <div class="color-block" style="background-color: var(--forest-4);">#90EE90</div>
-                        </div>
-                    </article>
-
-                    <article class="palette-card">
-                        <h3>Пастель</h3>
-                        <div class="palette-colors">
-                            <div class="color-block" style="background-color: var(--pastel-1);">#FFB6C1</div>
-                            <div class="color-block" style="background-color: var(--pastel-2);">#DDA0DD</div>
-                            <div class="color-block" style="background-color: var(--pastel-3);">#B0E0E6</div>
-                            <div class="color-block" style="background-color: var(--pastel-4);">#FFFACD</div>
-                        </div>
-                    </article>
-
-                </div>
-            </section>
-
-            <section id="palette-manager" class="section">
-                <h2>Моя палитра</h2>
-                <div class="controls">
-                    <button id="addColorBtn" class="btn btn-primary">+ Добавить цвет</button>
-                    <button id="clearPaletteBtn" class="btn btn-danger">Очистить палитру</button>
-                    <button id="themeToggleBtn" class="btn btn-secondary">Тёмная тема</button>
-                    <button id="togglePaletteBtn" class="btn btn-secondary">Скрыть палитру</button>
-                </div>
-                <div id="paletteContainer" class="palette-grid"></div>
-            </section>
-
-            <section id="about" style="min-height: 300px;">
-                <h2>Обо мне</h2>
-                <p>Я дизайнер и визуализатор с опытом работы в графическом и веб-дизайне. Люблю экспериментировать с цветовыми палитрами и изучать разные стили — от минимализма до брутализма. Верю, что хороший дизайн решает задачи бизнеса и делает жизнь пользователей проще.</p>
-            </section>
-
-            <section id="contact">
-                <h2>Связаться со мной</h2>
-                <form>
-                    <div class="form-group">
-                        <label for="name">Ваше имя</label>
-                        <input type="text" id="name" name="name" placeholder="Введите имя">
-                    </div>
-                    <div class="form-group">
-                        <label for="email">Ваш Email</label>
-                        <input type="email" id="email" name="email" placeholder="Введите Email">
-                    </div>
-                    <div class="form-group">
-                        <label for="message">Сообщение</label>
-                        <textarea id="message" name="message" placeholder="Ваше сообщение"></textarea>
-                    </div>
-                    <button type="submit">Отправить</button>
-                </form>
-            </section>
-
-        </main>
-
-        <aside>
-            <h2>Любимый стиль дизайна</h2>
-            <p>Минимализм, ретро, брутализм.</p>
-            <a href="https://example.com">Моё портфолио</a>
-        </aside>
+    <!-- Модальное окно расходов проекта -->
+    <div id="expensesListModal" class="modal" role="dialog" aria-modal="true">
+        <div class="modal-content modal-wide">
+            <h3>Расходы проекта</h3>
+            <p id="expensesListProjectName" class="modal-subtitle"></p>
+            <div class="table-wrapper">
+                <table id="expensesListTable">
+                    <thead>
+                        <tr>
+                            <th>Дата</th>
+                            <th>Описание</th>
+                            <th>Сумма</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="expensesListBody"></tbody>
+                </table>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close>Закрыть</button>
+            </div>
+        </div>
     </div>
 
     <footer>
-        <p>&copy; 2026 Ялпута Семён</p>
+        <p>ЛР №8 — Трекер расходов на проекты</p>
     </footer>
 
-     <script src="script.js"></script>
-     <script src="pwa.js"></script>
-
+    <script src="script.js"></script>
 </body>
 </html>

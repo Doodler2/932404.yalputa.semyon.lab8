@@ -4,8 +4,8 @@
   "description": "Учебный проект по веб-технологиям. Вариант 14. Автор: Ялпута Семён.",
   "main": "script.js",
   "scripts": {
-  "start": "node server.js"
-},
+    "start": "node server.js"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",

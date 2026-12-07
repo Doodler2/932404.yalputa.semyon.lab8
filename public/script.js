@@ -1,296 +1,210 @@
-const userName = prompt("Введите ваше имя:");
-const displayName = userName ? userName : "гость";
-alert("Привет, " + displayName + "! Добро пожаловать на страницу дизайнера.");
+let projects = [];
+let chart = null;
+let currentProjectId = null;
 
-const layouts = [1440, 1920, 2560, 1200, 1024, 3840, 1600];
-console.log("Массив ширин макетов (px):", layouts);
+const $ = (id) => document.getElementById(id);
 
-function findMax(arr) {
-    let max = arr[0];
-    for (let i = 1; i < arr.length; i++) {
-        if (arr[i] > max) {
-            max = arr[i];
-        }
-    }
-    return max;
+function openModal(id) { $(id).classList.add('active'); }
+function closeModal(id) { $(id).classList.remove('active'); }
+
+document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+        e.target.closest('.modal').classList.remove('active');
+    });
+});
+
+document.querySelectorAll('.modal').forEach(modal => {
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.remove('active');
+    });
+});
+
+async function loadProjects() {
+    const res = await fetch('/api/projects');
+    projects = await res.json();
+    renderProjects();
+    renderSummary();
+    renderChart();
 }
 
-function filterWide(arr) {
-    const result = [];
-    for (let i = 0; i < arr.length; i++) {
-        if (arr[i] > 1920) {
-            result.push(arr[i]);
-        }
-    }
-    return result;
+function renderSummary() {
+    const totalBudget = projects.reduce((s, p) => s + p.budget, 0);
+    const totalSpent = projects.reduce((s, p) => s + p.spent, 0);
+    const totalRemaining = totalBudget - totalSpent;
+
+    $('summaryCards').innerHTML = `
+        <div class="summary-card">
+            <div class="label">Всего проектов</div>
+            <div class="value">${projects.length}</div>
+        </div>
+        <div class="summary-card">
+            <div class="label">Общий бюджет</div>
+            <div class="value">${totalBudget.toLocaleString('ru-RU')} ₽</div>
+        </div>
+        <div class="summary-card spent">
+            <div class="label">Потрачено</div>
+            <div class="value">${totalSpent.toLocaleString('ru-RU')} ₽</div>
+        </div>
+        <div class="summary-card remaining">
+            <div class="label">Остаток</div>
+            <div class="value">${totalRemaining.toLocaleString('ru-RU')} ₽</div>
+        </div>
+    `;
 }
 
-function calculateSum(arr) {
-    let sum = 0;
-    for (let i = 0; i < arr.length; i++) {
-        sum += arr[i];
-    }
-    return sum;
+function renderProjects() {
+    const tbody = $('projectsBody');
+    tbody.innerHTML = projects.map(p => {
+        const remainingClass = p.remaining >= 0 ? 'remaining-positive' : 'remaining-negative';
+        return `
+            <tr>
+                <td>${p.id}</td>
+                <td>${escapeHtml(p.name)}</td>
+                <td>${p.budget.toLocaleString('ru-RU')} ₽</td>
+                <td>${p.spent.toLocaleString('ru-RU')} ₽</td>
+                <td class="${remainingClass}">${p.remaining.toLocaleString('ru-RU')} ₽</td>
+                <td>
+                    <button class="btn btn-primary btn-sm" onclick="openExpenseModal(${p.id})">+ Расход</button>
+                    <button class="btn btn-secondary btn-sm" onclick="openExpensesList(${p.id})">Список</button>
+                    <button class="btn btn-danger btn-sm" onclick="deleteProject(${p.id})">Удалить</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
 }
 
-const maxLayout = findMax(layouts);
-const wideLayouts = filterWide(layouts);
-const totalWidth = calculateSum(layouts);
-const averageWidth = Math.round(totalWidth / layouts.length);
+function renderChart() {
+    const ctx = $('expensesChart').getContext('2d');
+    if (chart) chart.destroy();
 
-let narrowCount = 0;
-for (let i = 0; i < layouts.length; i++) {
-    if (layouts[i] <= 1200) {
-        narrowCount++;
-    }
-}
-
-const narrowShare = Math.round((narrowCount / layouts.length) * 100);
-
-alert("Средняя ширина – " + averageWidth + " px, " + wideLayouts.length + " макетов – сверхширокие.");
-
-console.log("Узких макетов (≤ 1200 px): " + narrowCount);
-console.log("Доля узких макетов: " + narrowShare + "%");
-
-if (maxLayout > 2560) {
-    console.log("Такой макет лучше разбить на несколько экранов.");
-}
-
-// 5 laba
-
-const STORAGE_KEY = 'designer_palette_v1';
-const THEME_KEY = 'designer_theme_v1';
-
-const defaultColors = [
-    { hex: '#FF6B6B', name: 'Закат' },
-    { hex: '#48D1CC', name: 'Океан' },
-    { hex: '#228B22', name: 'Лес' },
-    { hex: '#FFD700', name: 'Солнце' },
-    { hex: '#DDA0DD', name: 'Лаванда' },
-    { hex: '#333333', name: 'Графит' }
-];
-
-function isValidHex(hex) {
-    return /^#([0-9A-Fa-f]{6})$/.test(hex);
-}
-
-function loadColors() {
-    try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored) {
-            const parsed = JSON.parse(stored);
-            if (Array.isArray(parsed)) {
-                return parsed;
+    chart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: projects.map(p => p.name),
+            datasets: [{
+                data: projects.map(p => p.spent),
+                backgroundColor: [
+                    '#2563eb', '#16a34a', '#f59e0b', '#dc2626',
+                    '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom' }
             }
         }
-    } catch (e) {
-        console.error('Ошибка чтения localStorage:', e);
-    }
-    return defaultColors.slice();
-}
-
-function saveColors(colors) {
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(colors));
-    } catch (e) {
-        console.error('Ошибка сохранения в localStorage:', e);
-    }
-}
-
-function loadTheme() {
-    try {
-        const stored = localStorage.getItem(THEME_KEY);
-        if (stored === 'theme-dark' || stored === 'theme-light') {
-            return stored;
-        }
-    } catch (e) {
-        console.error('Ошибка чтения темы:', e);
-    }
-    return 'theme-light';
-}
-
-function saveTheme(theme) {
-    try {
-        localStorage.setItem(THEME_KEY, theme);
-    } catch (e) {
-        console.error('Ошибка сохранения темы:', e);
-    }
-}
-
-function createColorTile(color) {
-    const tile = document.createElement('div');
-    tile.className = 'color-tile';
-    tile.dataset.hex = color.hex;
-
-    const swatch = document.createElement('div');
-    swatch.className = 'color-swatch';
-    swatch.style.backgroundColor = color.hex;
-
-    const info = document.createElement('div');
-    info.className = 'color-info';
-
-    const nameSpan = document.createElement('span');
-    nameSpan.className = 'color-name';
-    nameSpan.textContent = color.name;
-
-    const hexSpan = document.createElement('span');
-    hexSpan.className = 'color-hex';
-    hexSpan.textContent = color.hex.toUpperCase();
-
-    info.appendChild(nameSpan);
-    info.appendChild(hexSpan);
-
-    const deleteBtn = document.createElement('button');
-    deleteBtn.className = 'delete-btn';
-    deleteBtn.setAttribute('aria-label', 'Удалить цвет ' + color.name);
-    deleteBtn.textContent = '✕';
-    deleteBtn.addEventListener('click', function () {
-        deleteColor(tile, color.hex);
-    });
-
-    tile.appendChild(swatch);
-    tile.appendChild(info);
-    tile.appendChild(deleteBtn);
-
-    return tile;
-}
-
-function renderPalette(colors) {
-    const container = document.getElementById('paletteContainer');
-    if (!container) {
-        console.error('Элемент не найден: #paletteContainer');
-        return;
-    }
-    container.innerHTML = '';
-    colors.forEach(function (color) {
-        container.appendChild(createColorTile(color));
     });
 }
 
-function deleteColor(tile, hex) {
-    let colors = loadColors();
-    colors = colors.filter(function (c) {
-        return c.hex.toUpperCase() !== hex.toUpperCase();
-    });
-    saveColors(colors);
-    tile.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
-    tile.style.opacity = '0';
-    tile.style.transform = 'scale(0.8)';
-    setTimeout(function () {
-        renderPalette(colors);
-    }, 300);
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
 }
 
-function addColor() {
-    const hexInput = prompt('Введите HEX-код цвета (например, #FF6B6B):');
-    if (!hexInput) {
-        return;
-    }
-    let hex = hexInput.trim();
-    if (hex.charAt(0) !== '#') {
-        hex = '#' + hex;
-    }
-    if (!isValidHex(hex)) {
-        alert('Некорректный HEX-код. Используйте формат #RRGGBB.');
-        return;
-    }
-    const nameInput = prompt('Введите название цвета:');
-    if (!nameInput || !nameInput.trim()) {
-        alert('Название цвета не может быть пустым.');
-        return;
-    }
-    const colors = loadColors();
-    const exists = colors.some(function (c) {
-        return c.hex.toUpperCase() === hex.toUpperCase();
-    });
-    if (exists) {
-        alert('Такой цвет уже есть в палитре.');
-        return;
-    }
-    colors.push({ hex: hex.toUpperCase(), name: nameInput.trim() });
-    saveColors(colors);
-    renderPalette(colors);
-}
+// ===== ПРОЕКТЫ =====
 
-function clearPalette() {
-    const container = document.getElementById('paletteContainer');
-    if (!container) {
-        console.error('Элемент не найден: #paletteContainer');
-        return;
-    }
-    const tiles = container.querySelectorAll('.color-tile');
-    if (tiles.length === 0) {
-        alert('Палитра уже пуста.');
-        return;
-    }
-    const confirmClear = confirm('Удалить все цвета из палитры?');
-    if (confirmClear) {
-        saveColors([]);
-        renderPalette([]);
-    }
-}
+$('addProjectBtn').addEventListener('click', () => {
+    $('projectModalTitle').textContent = 'Новый проект';
+    $('projectForm').reset();
+    $('projectForm').dataset.projectId = '';
+    openModal('projectModal');
+});
 
-function toggleTheme() {
-    const body = document.body;
-    const themeBtn = document.getElementById('themeToggleBtn');
-    if (!themeBtn) {
-        console.error('Элемент не найден: #themeToggleBtn');
-        return;
-    }
-    const currentTheme = body.classList.contains('theme-dark') ? 'theme-dark' : 'theme-light';
-    const newTheme = currentTheme === 'theme-dark' ? 'theme-light' : 'theme-dark';
-    body.classList.remove('theme-dark', 'theme-light');
-    body.classList.add(newTheme);
-    themeBtn.textContent = newTheme === 'theme-dark' ? 'Светлая тема' : 'Тёмная тема';
-    saveTheme(newTheme);
-}
+$('projectForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = $('projectForm').dataset.projectId;
+    const name = $('projectName').value.trim();
+    const budget = parseFloat($('projectBudget').value);
 
-function togglePaletteVisibility() {
-    const section = document.getElementById('palette-manager');
-    const toggleBtn = document.getElementById('togglePaletteBtn');
-    if (!section) {
-        console.error('Элемент не найден: #palette-manager');
-        return;
-    }
-    if (!toggleBtn) {
-        console.error('Элемент не найден: #togglePaletteBtn');
-        return;
-    }
-    const isHidden = section.classList.contains('hidden');
-    if (isHidden) {
-        section.classList.remove('hidden');
-        toggleBtn.textContent = 'Скрыть палитру';
+    if (id) {
+        await fetch(`/api/projects/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, budget })
+        });
     } else {
-        section.classList.add('hidden');
-        toggleBtn.textContent = 'Показать палитру';
-    }
-}
-
-function init() {
-    const addBtn = document.getElementById('addColorBtn');
-    const clearBtn = document.getElementById('clearPaletteBtn');
-    const themeBtn = document.getElementById('themeToggleBtn');
-    const toggleBtn = document.getElementById('togglePaletteBtn');
-
-    if (!addBtn) console.error('Элемент не найден: #addColorBtn');
-    if (!clearBtn) console.error('Элемент не найден: #clearPaletteBtn');
-    if (!themeBtn) console.error('Элемент не найден: #themeToggleBtn');
-    if (!toggleBtn) console.error('Элемент не найден: #togglePaletteBtn');
-
-    const savedTheme = loadTheme();
-    document.body.classList.remove('theme-dark', 'theme-light');
-    document.body.classList.add(savedTheme);
-    if (themeBtn) {
-        themeBtn.textContent = savedTheme === 'theme-dark' ? 'Светлая тема' : 'Тёмная тема';
+        await fetch('/api/projects', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, budget })
+        });
     }
 
-    const colors = loadColors();
-    renderPalette(colors);
+    closeModal('projectModal');
+    loadProjects();
+});
 
-    if (addBtn) addBtn.addEventListener('click', addColor);
-    if (clearBtn) clearBtn.addEventListener('click', clearPalette);
-    if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
-    if (toggleBtn) toggleBtn.addEventListener('click', togglePaletteVisibility);
+async function deleteProject(id) {
+    if (!confirm('Удалить проект и все его расходы?')) return;
+    await fetch(`/api/projects/${id}`, { method: 'DELETE' });
+    loadProjects();
 }
 
-document.addEventListener('DOMContentLoaded', init);
+// ===== РАСХОДЫ =====
+
+function openExpenseModal(projectId) {
+    currentProjectId = projectId;
+    const project = projects.find(p => p.id === projectId);
+    $('expenseProjectName').textContent = `Проект: ${project.name} (остаток: ${project.remaining.toLocaleString('ru-RU')} ₽)`;
+    $('expenseForm').reset();
+    $('expenseDate').value = new Date().toISOString().split('T')[0];
+    openModal('expenseModal');
+}
+
+$('expenseForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const amount = parseFloat($('expenseAmount').value);
+    const description = $('expenseDescription').value.trim();
+    const date = $('expenseDate').value;
+
+    const res = await fetch(`/api/projects/${currentProjectId}/expenses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount, description, date })
+    });
+
+    if (!res.ok) {
+        const data = await res.json();
+        alert(data.error);
+        return;
+    }
+
+    closeModal('expenseModal');
+    loadProjects();
+});
+
+async function openExpensesList(projectId) {
+    currentProjectId = projectId;
+    const project = projects.find(p => p.id === projectId);
+    $('expensesListProjectName').textContent = `Проект: ${project.name}`;
+
+    const res = await fetch(`/api/projects/${projectId}/expenses`);
+    const expenses = await res.json();
+
+    $('expensesListBody').innerHTML = expenses.length === 0
+        ? '<tr><td colspan="4" style="text-align:center;color:var(--text-muted)">Нет расходов</td></tr>'
+        : expenses.map(e => `
+            <tr>
+                <td>${e.date}</td>
+                <td>${escapeHtml(e.description || '—')}</td>
+                <td>${e.amount.toLocaleString('ru-RU')} ₽</td>
+                <td><button class="btn btn-danger btn-sm" onclick="deleteExpense(${e.id})">Удалить</button></td>
+            </tr>
+        `).join('');
+
+    openModal('expensesListModal');
+}
+
+async function deleteExpense(id) {
+    if (!confirm('Удалить расход?')) return;
+    await fetch(`/api/expenses/${id}`, { method: 'DELETE' });
+    openExpensesList(currentProjectId);
+    loadProjects();
+}
+
+// Инициализация
+loadProjects();
