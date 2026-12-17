@@ -71,26 +71,6 @@ ORDER BY p.id;
 
 Отрицательный бюджет, неположительная сумма расхода или отсутствие даты расхода дают код 400. Сервер возвращает 404 при попытке изменить или удалить отсутствующий проект, добавить трату к отсутствующему проекту или удалить неизвестный расход.
 
-### Пример запросов в PowerShell
-
-Выполните команды во втором окне при запущенном сервере. Переменная `$project.id` содержит номер созданного проекта. Последняя команда удаляет этот тестовый проект вместе с расходом.
-
-```powershell
-$api = 'http://127.0.0.1:3000/api'
-$json = 'application/json'
-$project = Invoke-RestMethod -Method Post -Uri "$api/projects" -ContentType $json -Body '{"name":"Demo","budget":10000}'
-$url = "$api/projects/$($project.id)"
-Invoke-RestMethod -Method Post -Uri "$url/expenses" -ContentType $json -Body '{"amount":7000,"description":"Design","date":"2026-12-01"}'
-Invoke-RestMethod -Method Get -Uri "$url/expenses"
-Invoke-RestMethod -Method Put -Uri $url -ContentType $json -Body '{"name":"Demo","budget":12000}'
-$report = Invoke-RestMethod -Uri "$api/report"
-$report.projects | Format-Table
-$report.summary
-Invoke-RestMethod -Method Delete -Uri $url
-```
-
-После изменения бюджета остаток проекта Demo составит 5 000 ₽. Поле `summary` учитывает также остальные проекты в базе.
-
 ## 3. Чем реализовано
 
 | Технология | Роль в проекте |
