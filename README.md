@@ -31,24 +31,6 @@
 | `projects` | `id` — номер проекта, `name` — название, `budget` — бюджет. |
 | `project_expenses` | `id` — номер расхода, `project_id` — номер проекта, `amount` — сумма, `description` — описание, `date` — дата. |
 
-```mermaid
-erDiagram
-    projects ||--o{ project_expenses : "включает"
-    projects {
-        INTEGER id PK
-        TEXT name
-        REAL budget
-    }
-    project_expenses {
-        INTEGER id PK
-        INTEGER project_id FK
-        REAL amount
-        TEXT description
-        TEXT date
-    }
-```
-
-Связь «один ко многим» означает, что у проекта может быть несколько расходов, а каждый расход относится к одному проекту. Внешний ключ `project_expenses.project_id` ссылается на `projects.id`. Правило `ON DELETE CASCADE` автоматически удаляет расходы вместе с проектом.
 
 ### Как проходит запрос
 
