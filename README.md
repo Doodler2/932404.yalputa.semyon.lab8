@@ -14,6 +14,9 @@
 Название и бюджет существующего проекта можно изменить через PUT-запрос. В таблице отдельной кнопки редактирования нет.
 <img width="1917" height="780" alt="Снимок экрана 2026-12-18 003711" src="https://github.com/user-attachments/assets/08f840cd-9038-4178-b85d-8aee27e6b9ef" />
 <img width="1917" height="638" alt="Снимок экрана 2026-12-18 003737" src="https://github.com/user-attachments/assets/7d9756ee-2d69-4d66-b948-9c173ae74156" />
+нажаие на кнопку "список"
+<img width="881" height="486" alt="image" src="https://github.com/user-attachments/assets/097c89f9-5e26-4e18-b6ce-36b847f57da2" />
+
 
 ## 2. Как реализовано
 
